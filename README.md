@@ -1,6 +1,6 @@
 # GitHub Pages APT repository template
 
-Upload Debian `.deb` packages under `incoming/`; GitHub Actions creates `Packages` and `Packages.gz` and publishes them with GitHub Pages.
+Upload Debian `.deb` packages under `incoming/`; GitHub Actions publishes the packages and APT indexes for Debian-based systems, Cydia, and Sileo.
 
 ## Add packages
 
@@ -32,13 +32,21 @@ sudo apt update
 
 Install a package with `sudo apt install PACKAGE_NAME`. The package name is taken from its Debian metadata, not necessarily its `.deb` filename.
 
+### Cydia and Sileo
+
+Add the repository URL in the package manager's Sources page:
+
+<https://hiroki147.github.io/apt-repo-template/>
+
+The repository publishes the `.deb` files, `Packages`, `Packages.gz`, `Packages.bz2`, and a `Release` file.
+
 > **Security:** this template publishes an unsigned APT repository; `[trusted=yes]` disables repository signature verification. Use it only where that tradeoff is acceptable. For production use, sign the repository metadata and distribute the signing key securely.
 
 ---
 
 # GitHub Pages APT リポジトリテンプレート
 
-`incoming/` ディレクトリに Debian パッケージ（`.deb`）を追加すると、GitHub Actions が `Packages` と `Packages.gz` を自動生成し、GitHub Pages で公開します。
+`incoming/` ディレクトリに Debian パッケージ（`.deb`）を追加すると、GitHub Actions がパッケージ本体と APT インデックスを GitHub Pages で公開します。Debian 系システムに加え、Cydia と Sileo に対応します。
 
 ## パッケージを追加する
 
@@ -69,5 +77,13 @@ sudo apt update
 ```
 
 `sudo apt install パッケージ名` でインストールできます。パッケージ名は `.deb` のファイル名ではなく、パッケージの Debian メタデータに基づきます。
+
+### Cydia と Sileo
+
+パッケージマネージャーの「ソース」画面で、次の URL を追加してください。
+
+<https://hiroki147.github.io/apt-repo-template/>
+
+リポジトリは `.deb` ファイル、`Packages`、`Packages.gz`、`Packages.bz2`、`Release` を公開します。
 
 > **セキュリティに関する注意:** このテンプレートが公開する APT リポジトリには署名がありません。`[trusted=yes]` はリポジトリ署名の検証を無効にするため、そのリスクを理解したうえで利用してください。本番用途では、リポジトリのメタデータに署名し、署名鍵を安全に配布してください。

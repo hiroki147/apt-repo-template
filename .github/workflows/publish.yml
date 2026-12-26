@@ -46,10 +46,36 @@ jobs:
           cp site/index.html _site/index.html
           if find incoming -type f -name '*.deb' -print -quit | grep -q .; then
             dpkg-scanpackages --multiversion incoming /dev/null > _site/Packages
+            cp -R incoming _site/incoming
           else
             : > _site/Packages
           fi
           gzip -9n -c _site/Packages > _site/Packages.gz
+          bzip2 -9kc _site/Packages > _site/Packages.bz2
+          architectures="$(find incoming -type f -name '*.deb' -exec dpkg-deb -f '{}' Architecture \; | sort -u | tr '\n' ' ' | sed 's/ *$//')"
+          if [ -z "$architectures" ]; then
+            architectures=all
+          fi
+          {
+            cat <<EOF
+          Origin: GitHub Pages APT repository
+          Label: GitHub Pages APT repository
+          Suite: ./
+          Version: 1.0
+          Codename: ./
+          Architectures: $architectures
+          Components:
+          Description: APT repository for Cydia and Sileo
+          Date: $(date -Ru)
+          SHA256:
+          EOF
+            for index in Packages Packages.gz Packages.bz2; do
+              printf ' %s %s %s\n' \
+                "$(sha256sum "_site/$index" | cut -d ' ' -f 1)" \
+                "$(wc -c < "_site/$index" | tr -d ' ')" \
+                "$index"
+            done
+          } > _site/Release
           touch _site/.nojekyll
 
       - name: Upload Pages artifact
