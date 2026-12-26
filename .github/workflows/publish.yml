@@ -1,0 +1,60 @@
+name: Publish APT repository
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'incoming/**'
+      - 'site/**'
+      - '.github/workflows/publish.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Install dpkg-scanpackages
+        run: |
+          if ! command -v dpkg-scanpackages >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y dpkg-dev
+          fi
+
+      - name: Build package indexes
+        run: |
+          mkdir -p _site
+          cp site/index.html _site/index.html
+          if find incoming -type f -name '*.deb' -print -quit | grep -q .; then
+            dpkg-scanpackages --multiversion incoming /dev/null > _site/Packages
+          else
+            : > _site/Packages
+          fi
+          gzip -9n -c _site/Packages > _site/Packages.gz
+          touch _site/.nojekyll
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
