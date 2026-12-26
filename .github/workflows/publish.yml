@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'incoming/**'
+      - 'repo/**'
       - 'site/**'
       - '.github/workflows/publish.yml'
   workflow_dispatch:
@@ -40,18 +40,13 @@ jobs:
             sudo apt-get install -y dpkg-dev
           fi
 
-      - name: Build package indexes
+      - name: Build flat package indexes
         run: |
           mkdir -p _site
+          cp -a repo/. _site/
           cp site/index.html _site/index.html
-          if [ -f site/CydiaIcon.png ]; then
-            cp site/CydiaIcon.png _site/CydiaIcon.png
-          fi
-          mkdir -p _site/debian/pool/main _site/debian/dists/stable/main
-          temp_dir="$(mktemp -d)"
-          architectures_file="$temp_dir/architectures"
-          all_packages_file="$temp_dir/Packages"
-          trap 'rm -rf "$temp_dir"' EXIT
+          test -f _site/Release
+          test -d _site/debs
           while IFS= read -r -d '' package_file; do
             package_name="$(dpkg-deb -f "$package_file" Package)"
             package_arch="$(dpkg-deb -f "$package_file" Architecture)"
@@ -66,65 +61,10 @@ jobs:
                 exit 1
                 ;;
             esac
-            package_prefix="${package_name:0:1}"
-            package_path="debian/pool/main/$package_prefix/$package_name/$(basename "$package_file")"
-            mkdir -p "_site/$(dirname "$package_path")"
-            cp "$package_file" "_site/$package_path"
-            if [ "$package_arch" != all ]; then
-              printf '%s\n' "$package_arch" >> "$architectures_file"
-            fi
-          done < <(find incoming -type f -name '*.deb' -print0 | sort -z)
-
-          if [ -s "$architectures_file" ]; then
-            sort -u "$architectures_file" -o "$architectures_file"
-          else
-            printf 'iphoneos-arm\niphoneos-arm64\n' > "$architectures_file"
-          fi
-          architectures="$(paste -sd ' ' "$architectures_file")"
-          (cd _site && dpkg-scanpackages --multiversion debian/pool/main /dev/null) > "$all_packages_file"
-          while IFS= read -r architecture; do
-            index_dir="_site/debian/dists/stable/main/binary-$architecture"
-            mkdir -p "$index_dir"
-            awk -v architecture="$architecture" '
-              BEGIN { RS = ""; ORS = "\n\n" }
-              {
-                package_arch = ""
-                count = split($0, fields, "\n")
-                for (i = 1; i <= count; i++) {
-                  if (fields[i] ~ /^Architecture: /) {
-                    sub(/^Architecture: /, "", fields[i])
-                    package_arch = fields[i]
-                  }
-                }
-                if (package_arch == architecture || package_arch == "all") print
-              }
-            ' "$all_packages_file" > "$index_dir/Packages"
-            gzip -9n -c "$index_dir/Packages" > "$index_dir/Packages.gz"
-          done < "$architectures_file"
-
-          {
-            cat <<EOF
-          Origin: Cydia/Sileo APT repository
-          Label: Cydia/Sileo APT repository
-          Suite: stable
-          Version: 1.0
-          Codename: stable
-          Architectures: $architectures
-          Components: main
-          Description: Jailbreak packages for Cydia and Sileo
-          Date: $(date -Ru)
-          SHA256:
-          EOF
-            while IFS= read -r architecture; do
-              for index in Packages Packages.gz; do
-                index_path="main/binary-$architecture/$index"
-                printf ' %s %s %s\n' \
-                  "$(sha256sum "_site/debian/dists/stable/$index_path" | cut -d ' ' -f 1)" \
-                  "$(wc -c < "_site/debian/dists/stable/$index_path" | tr -d ' ')" \
-                  "$index_path"
-              done
-            done < "$architectures_file"
-          } > _site/debian/dists/stable/Release
+          done < <(find _site/debs -type f -name '*.deb' -print0 | sort -z)
+          (cd _site && dpkg-scanpackages --multiversion debs /dev/null > Packages)
+          gzip -9kf _site/Packages
+          bzip2 -9kf _site/Packages
           touch _site/.nojekyll
 
       - name: Upload Pages artifact
