@@ -1,69 +1,87 @@
 # Cydia / Sileo repository template
 
-Upload jailbreak `.deb` packages under `incoming/`; GitHub Actions organizes them into a Cydia/Sileo-compatible APT repository and publishes it with GitHub Pages.
+Put jailbreak `.deb` packages in `repo/debs/`. GitHub Actions generates flat APT indexes (`Packages`, `Packages.gz`, and `Packages.bz2`) at the published site root whenever `repo/` changes.
 
-## Add jailbreak packages
+## Add a package
 
 ```sh
-mkdir -p incoming
-cp /path/to/package.deb incoming/
-git add incoming/
+cp /path/to/package.deb repo/debs/
+git add repo/debs/
 git commit -m "Add jailbreak package"
 git push
 ```
 
-The package's Debian metadata supplies its package name and architecture. The workflow publishes it under `debian/pool/main/<first-letter>/<package-name>/` and generates `Packages` and `Packages.gz` under `debian/dists/stable/main/binary-<architecture>/`. An optional `site/CydiaIcon.png` is published at the repository root.
+Edit `repo/Release` by hand when changing the repository metadata. The workflow deploys the contents of `repo/` to GitHub Pages and regenerates the package indexes on every publish. Optional files such as `CydiaIcon.png`, `sileo-featured.json`, and `depictions/` can also be placed in `repo/`.
 
-Every push that changes `incoming/` publishes the repository. You can also run **Publish APT repository** manually from the Actions tab.
+To generate the indexes locally from `repo/`, run:
 
-## Enable GitHub Pages
+```sh
+dpkg-scanpackages -m debs /dev/null > Packages
+gzip -9kf Packages
+bzip2 -9kf Packages
+```
 
-Before the first deployment, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. Then rerun the workflow from the Actions tab if needed.
+`dpkg-scanpackages` is provided by `dpkg-dev` (`sudo apt install dpkg-dev` on Debian/Ubuntu or `brew install dpkg` on macOS).
 
-Once deployment completes, this repository is available at:
+## Use the repository
+
+Add this flat-repository source in Cydia or Sileo:
 
 <https://hiroki147.github.io/apt-repo-template/>
 
-Add this repository URL in Cydia or Sileo:
+For APT source-list format, use:
 
-<https://hiroki147.github.io/apt-repo-template/debian>
-
-The APT distribution is `stable` and the component is `main`.
+```text
+deb [trusted=yes] https://hiroki147.github.io/apt-repo-template/ ./
+```
 
 The repository metadata is unsigned. Add only repositories you trust.
+
+## Enable GitHub Pages
+
+Before the first deployment, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. Then rerun **Publish APT repository** from the Actions tab if needed.
 
 ---
 
 # Cydia / Sileo リポジトリテンプレート
 
-`incoming/` ディレクトリに脱獄用パッケージ（`.deb`）を追加すると、GitHub Actions が Cydia / Sileo 向けの APT リポジトリ形式に整理して GitHub Pages で公開します。
+脱獄用 `.deb` パッケージを `repo/debs/` に置くと、GitHub Actions がフラット形式の APT 索引（`Packages`、`Packages.gz`、`Packages.bz2`）を公開サイトのルートに自動生成します。
 
 ## パッケージを追加する
 
 ```sh
-mkdir -p incoming
-cp /path/to/package.deb incoming/
-git add incoming/
+cp /path/to/package.deb repo/debs/
+git add repo/debs/
 git commit -m "脱獄用パッケージを追加"
 git push
 ```
 
-パッケージの Debian メタデータからパッケージ名とアーキテクチャを取得します。パッケージ本体は `debian/pool/main/<先頭文字>/<パッケージ名>/` に配置し、`Packages` と `Packages.gz` は `debian/dists/stable/main/binary-<アーキテクチャ>/` に生成します。`site/CydiaIcon.png` を置くと、リポジトリのルートに公開されます（任意）。
+リポジトリ情報を変更する場合は `repo/Release` を手動で編集してください。`repo/` の変更を push すると、ワークフローが索引を再生成して GitHub Pages に公開します。`CydiaIcon.png`、`sileo-featured.json`、`depictions/` などの任意ファイルも `repo/` に配置できます。
 
-`incoming/` の変更を `main` ブランチに push すると、自動でリポジトリを更新します。GitHub の **Actions** タブから **Publish APT repository** を手動実行することもできます。
+`repo/` 内で索引を手動生成する場合:
 
-## GitHub Pages を有効にする
+```sh
+dpkg-scanpackages -m debs /dev/null > Packages
+gzip -9kf Packages
+bzip2 -9kf Packages
+```
 
-初回の公開前に、リポジトリの **Settings → Pages → Build and deployment → Source** で **GitHub Actions** を選択してください。設定後、必要に応じて **Actions** タブからワークフローを再実行します。
+`dpkg-scanpackages` は `dpkg-dev` に含まれます（Debian/Ubuntu では `sudo apt install dpkg-dev`、macOS では `brew install dpkg`）。
 
-公開が完了すると、リポジトリは次の URL で利用できます。
+## リポジトリを利用する
+
+Cydia または Sileo に次の URL を登録してください。
 
 <https://hiroki147.github.io/apt-repo-template/>
 
-パッケージマネージャーのソース画面で、次の URL を追加してください。
+APT の source-list 形式では次のように指定します。
 
-<https://hiroki147.github.io/apt-repo-template/debian>
-
-APT の distribution は `stable`、component は `main` です。
+```text
+deb [trusted=yes] https://hiroki147.github.io/apt-repo-template/ ./
+```
 
 リポジトリのメタデータには署名がありません。信頼できるリポジトリのみ追加してください。
+
+## GitHub Pages を有効にする
+
+初回の公開前に、リポジトリの **Settings → Pages → Build and deployment → Source** で **GitHub Actions** を選択してください。必要に応じて **Actions** タブから **Publish APT repository** を再実行してください。
