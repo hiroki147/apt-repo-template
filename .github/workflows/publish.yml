@@ -44,38 +44,87 @@ jobs:
         run: |
           mkdir -p _site
           cp site/index.html _site/index.html
-          if find incoming -type f -name '*.deb' -print -quit | grep -q .; then
-            dpkg-scanpackages --multiversion incoming /dev/null > _site/Packages
-            cp -R incoming _site/incoming
+          if [ -f site/CydiaIcon.png ]; then
+            cp site/CydiaIcon.png _site/CydiaIcon.png
+          fi
+          mkdir -p _site/debian/pool/main _site/debian/dists/stable/main
+          temp_dir="$(mktemp -d)"
+          architectures_file="$temp_dir/architectures"
+          all_packages_file="$temp_dir/Packages"
+          trap 'rm -rf "$temp_dir"' EXIT
+          while IFS= read -r -d '' package_file; do
+            package_name="$(dpkg-deb -f "$package_file" Package)"
+            package_arch="$(dpkg-deb -f "$package_file" Architecture)"
+            if [[ ! "$package_name" =~ ^[a-z0-9][a-z0-9+.-]*$ ]]; then
+              echo "Invalid Debian package name: $package_name" >&2
+              exit 1
+            fi
+            case "$package_arch" in
+              iphoneos-arm|iphoneos-arm64|iphoneos-arm64e|all) ;;
+              *)
+                echo "Unsupported iOS package architecture: $package_arch" >&2
+                exit 1
+                ;;
+            esac
+            package_prefix="${package_name:0:1}"
+            package_path="debian/pool/main/$package_prefix/$package_name/$(basename "$package_file")"
+            mkdir -p "_site/$(dirname "$package_path")"
+            cp "$package_file" "_site/$package_path"
+            if [ "$package_arch" != all ]; then
+              printf '%s\n' "$package_arch" >> "$architectures_file"
+            fi
+          done < <(find incoming -type f -name '*.deb' -print0 | sort -z)
+
+          if [ -s "$architectures_file" ]; then
+            sort -u "$architectures_file" -o "$architectures_file"
           else
-            : > _site/Packages
+            printf 'iphoneos-arm\niphoneos-arm64\n' > "$architectures_file"
           fi
-          gzip -9n -c _site/Packages > _site/Packages.gz
-          bzip2 -9kc _site/Packages > _site/Packages.bz2
-          architectures="$(find incoming -type f -name '*.deb' -exec dpkg-deb -f '{}' Architecture \; | sort -u | tr '\n' ' ' | sed 's/ *$//')"
-          if [ -z "$architectures" ]; then
-            architectures=all
-          fi
+          architectures="$(paste -sd ' ' "$architectures_file")"
+          (cd _site && dpkg-scanpackages --multiversion debian/pool/main /dev/null) > "$all_packages_file"
+          while IFS= read -r architecture; do
+            index_dir="_site/debian/dists/stable/main/binary-$architecture"
+            mkdir -p "$index_dir"
+            awk -v architecture="$architecture" '
+              BEGIN { RS = ""; ORS = "\n\n" }
+              {
+                package_arch = ""
+                count = split($0, fields, "\n")
+                for (i = 1; i <= count; i++) {
+                  if (fields[i] ~ /^Architecture: /) {
+                    sub(/^Architecture: /, "", fields[i])
+                    package_arch = fields[i]
+                  }
+                }
+                if (package_arch == architecture || package_arch == "all") print
+              }
+            ' "$all_packages_file" > "$index_dir/Packages"
+            gzip -9n -c "$index_dir/Packages" > "$index_dir/Packages.gz"
+          done < "$architectures_file"
+
           {
             cat <<EOF
-          Origin: GitHub Pages APT repository
-          Label: GitHub Pages APT repository
-          Suite: ./
+          Origin: Cydia/Sileo APT repository
+          Label: Cydia/Sileo APT repository
+          Suite: stable
           Version: 1.0
-          Codename: ./
+          Codename: stable
           Architectures: $architectures
-          Components:
-          Description: APT repository for Cydia and Sileo
+          Components: main
+          Description: Jailbreak packages for Cydia and Sileo
           Date: $(date -Ru)
           SHA256:
           EOF
-            for index in Packages Packages.gz Packages.bz2; do
-              printf ' %s %s %s\n' \
-                "$(sha256sum "_site/$index" | cut -d ' ' -f 1)" \
-                "$(wc -c < "_site/$index" | tr -d ' ')" \
-                "$index"
-            done
-          } > _site/Release
+            while IFS= read -r architecture; do
+              for index in Packages Packages.gz; do
+                index_path="main/binary-$architecture/$index"
+                printf ' %s %s %s\n' \
+                  "$(sha256sum "_site/debian/dists/stable/$index_path" | cut -d ' ' -f 1)" \
+                  "$(wc -c < "_site/debian/dists/stable/$index_path" | tr -d ' ')" \
+                  "$index_path"
+              done
+            done < "$architectures_file"
+          } > _site/debian/dists/stable/Release
           touch _site/.nojekyll
 
       - name: Upload Pages artifact
