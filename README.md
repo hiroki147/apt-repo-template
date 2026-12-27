@@ -37,6 +37,8 @@ deb [trusted=yes] https://hiroki147.github.io/apt-repo-template/ ./
 
 The repository metadata is unsigned. Add only repositories you trust.
 
+The [package browser](https://hiroki147.github.io/apt-repo-template/) lists available packages, shows their metadata, and provides direct `.deb` downloads.
+
 ## Enable GitHub Pages
 
 Before the first deployment, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. Then rerun **Publish APT repository** from the Actions tab if needed.
@@ -81,6 +83,8 @@ deb [trusted=yes] https://hiroki147.github.io/apt-repo-template/ ./
 ```
 
 リポジトリのメタデータには署名がありません。信頼できるリポジトリのみ追加してください。
+
+[パッケージ閲覧ページ](https://hiroki147.github.io/apt-repo-template/)では、公開中のパッケージの検索、情報の確認、`.deb` ファイルの直接ダウンロードができます。
 
 ## GitHub Pages を有効にする
 
